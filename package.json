@@ -24,7 +24,7 @@
     "README.md"
   ],
   "scripts": {
-    "rawtest": "tsx src/test.ts",
+    "rawtest": "node --expose-gc --import tsx src/test.ts",
     "test": "npm run rawtest | faucet",
     "lint": "eslint .",
     "perf": "tsx bench/perf.ts",

@@ -560,3 +560,20 @@ t('#raycast includes parallel faces, edges and corners on all axes', t => {
   t.equal(tree.clear().insert(point).raycastInv(1, 1, 2, Infinity, -Infinity, -1).node, point);
   t.end();
 });
+
+t('#clear and #free release items after bulk loading and raycasting', async t => {
+  function populate() {
+    const items = someData(10000);
+    const tree = new RBush3D().load(items);
+    tree.raycast(0, 0, 0, 1, 1, 0);
+    tree.clear();
+    const reused = RBush3D.alloc().load(items);
+    RBush3D.free(reused);
+    return { tree, refs: items.map(item => new WeakRef(item)) };
+  }
+  const { tree, refs } = populate();
+  await new Promise(resolve => setImmediate(resolve));
+  global.gc!();
+  t.equal(refs.filter(ref => ref.deref()).length, 0);
+  t.same(tree.all(), []);
+});

@@ -43,57 +43,17 @@ export interface DistNode {
   node?: BBox;
 }
 
-const nodePool: Node[] = [];
-const freeNode = (node: Node) => nodePool.push(node);
-const freeAllNode = (node: Node) => {
-  if (node) {
-    freeNode(node);
-    if (!isLeaf(node)) {
-      node.children.forEach(freeAllNode);
-    }
-  }
-};
-
-const allowNode = <L extends boolean = true>(children: DetermineLeaf<L>[]) => {
-  let node = nodePool.pop() as DetermineNode<L>;
-  if (node) {
-    node.children = children as any;
-    node.height = 1;
-    node.leaf = true;
-    node.minX = Infinity;
-    node.minY = Infinity;
-    node.minZ = Infinity;
-    node.maxX = -Infinity;
-    node.maxY = -Infinity;
-    node.maxZ = -Infinity;
-  } else {
-    node = {
-      children: children,
-      height: 1,
-      leaf: true,
-      minX: Infinity,
-      minY: Infinity,
-      minZ: Infinity,
-      maxX: -Infinity,
-      maxY: -Infinity,
-      maxZ: -Infinity,
-    } as typeof node;
-  }
-  return node;
-};
-
-const distNodePool: DistNode[] = [];
-const freeDistNode = (node: DistNode) => distNodePool.push(node);
-const allowDistNode = (dist: number, node?: BBox) => {
-  let heapNode = distNodePool.pop();
-  if (heapNode) {
-    heapNode.dist = dist;
-    heapNode.node = node;
-  } else {
-    heapNode = { dist, node };
-  }
-  return heapNode;
-};
+const createNode = (children: BBox[], height = 1) => ({
+  children,
+  height,
+  leaf: height === 1,
+  minX: Infinity,
+  minY: Infinity,
+  minZ: Infinity,
+  maxX: -Infinity,
+  maxY: -Infinity,
+  maxZ: -Infinity,
+} as Node);
 
 const isLeaf = (node: Node): node is LeafNode => {
   return node.leaf;
@@ -128,7 +88,7 @@ const distBBox = (node: Node, k: number, p: number, destNode?: Node) => {
     dNode.maxY = -Infinity;
     dNode.maxZ = -Infinity;
   } else {
-    dNode = allowNode([]) as Node;
+    dNode = createNode([]);
   }
 
   for (let i = k, child: typeof node.children[0]; i < p; i++) {
@@ -256,17 +216,7 @@ const compareMinY = (a: BBox, b: BBox) => a.minY - b.minY;
 const compareMinZ = (a: BBox, b: BBox) => a.minZ - b.minZ;
 
 export class RBush3D {
-  public data: Node = {
-    children: [],
-    height: 0,
-    leaf: true,
-    minX: 0,
-    minY: 0,
-    minZ: 0,
-    maxX: 0,
-    maxY: 0,
-    maxZ: 0,
-  };
+  public data: Node = createNode([]);
   private maxEntries: number;
   private minEntries: number;
   private static pool: RBush3D[] = [];
@@ -283,7 +233,6 @@ export class RBush3D {
   constructor(maxEntries = 16) {
     this.maxEntries = Math.max(maxEntries, 8);
     this.minEntries = Math.max(4, Math.ceil(this.maxEntries * 0.4));
-    this.clear();
   }
 
   public search(bbox: BBox) {
@@ -327,10 +276,10 @@ export class RBush3D {
 
   public raycastInv(ox: number, oy: number, oz: number, idx: number, idy: number, idz: number, maxLen = Infinity): DistNode {
     let node = this.data;
-    if (Math.abs(idx) === Infinity && Math.abs(idy) === Infinity && Math.abs(idz) === Infinity) return allowDistNode(Infinity, undefined);
-    if (boxRayIntersects(node, ox, oy, oz, idx, idy, idz) === Infinity) return allowDistNode(Infinity, undefined);
+    if (Math.abs(idx) === Infinity && Math.abs(idy) === Infinity && Math.abs(idz) === Infinity) return { dist: Infinity, node: undefined };
+    if (boxRayIntersects(node, ox, oy, oz, idx, idy, idz) === Infinity) return { dist: Infinity, node: undefined };
 
-    const heap = [allowDistNode(0, node)];
+    const heap = [{ dist: 0, node }];
     const swap = (a: number, b: number) => {
       const t = heap[a];
       heap[a] = heap[b];
@@ -353,12 +302,11 @@ export class RBush3D {
         swap(idx, left);
         idx = left;
       }
-      freeDistNode(top);
       return top.node;
     };
     const push = (dist: number, node: Node) => {
       let idx = heap.length;
-      heap.push(allowDistNode(dist, node));
+      heap.push({ dist, node });
       while (idx > 0) {
         const p = (idx - 1) >> 1;
         if (heap[p].dist <= heap[idx].dist) break;
@@ -370,7 +318,7 @@ export class RBush3D {
     let dist = maxLen;
     let result: BBox|undefined;
     while (heap.length && heap[0].dist < dist) {
-      node = pop() as Node;
+      node = pop();
       for (let i = 0, len = node.children.length; i < len; i++) {
         const child = node.children[i];
         const d = boxRayIntersects(child, ox, oy, oz, idx, idy, idz);
@@ -378,14 +326,14 @@ export class RBush3D {
           push(d, child);
         } else if (d < dist) {
           if (d === 0) {
-            return allowDistNode(d, child);
+            return { dist: d, node: child };
           }
           dist = d;
           result = child;
         }
       }
     }
-    return allowDistNode(dist < maxLen ? dist : Infinity, result);
+    return { dist: dist < maxLen ? dist : Infinity, node: result };
   }
 
   public raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxLen = Infinity) {
@@ -438,10 +386,7 @@ export class RBush3D {
   }
 
   public clear() {
-    if (this.data) {
-      freeAllNode(this.data);
-    }
-    this.data = allowNode([]);
+    this.data = createNode([]);
     return this;
   }
 
@@ -501,7 +446,6 @@ export class RBush3D {
   }
 
   public fromJSON(data: Node) {
-    freeAllNode(this.data);
     this.data = data;
     return this;
   }
@@ -513,7 +457,7 @@ export class RBush3D {
     let node: Node;
     if (N <= M) {
       // reached leaf level; return leaf
-      node = allowNode(items.slice(left, right + 1));
+      node = createNode(items.slice(left, right + 1));
       calcBBox(node);
       return node;
     }
@@ -526,9 +470,7 @@ export class RBush3D {
       M = Math.ceil(N / Math.pow(M, height - 1));
     }
 
-    node = allowNode<false>([]);
-    node.leaf = false;
-    node.height = height;
+    node = createNode([], height);
 
     // split the items into M mostly square tiles
 
@@ -624,9 +566,7 @@ export class RBush3D {
 
     const splitIndex = this.chooseSplitIndex(node, m, M);
 
-    const newNode = allowNode<typeof node.leaf>(node.children.splice(splitIndex, node.children.length - splitIndex));
-    newNode.height = node.height;
-    newNode.leaf = node.leaf;
+    const newNode = createNode(node.children.splice(splitIndex), node.height);
 
     calcBBox(node);
     calcBBox(newNode);
@@ -637,9 +577,7 @@ export class RBush3D {
 
   private splitRoot(node: Node, newNode: Node) {
     // split root node
-    this.data = allowNode<false>([node, newNode]);
-    this.data.height = node.height + 1;
-    this.data.leaf = false;
+    this.data = createNode([node, newNode], node.height + 1);
     calcBBox(this.data);
   }
 
@@ -726,7 +664,6 @@ export class RBush3D {
         if (i > 0) {
           siblings = path[i - 1].children as Node[];
           siblings.splice(siblings.indexOf(path[i]), 1);
-          freeNode(path[i]);
         } else {
           this.clear();
         }
