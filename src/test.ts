@@ -529,3 +529,34 @@ t('#load partitions a 4x4x4 grid into eight 2x2x2 octants', t => {
   }
   t.end();
 });
+
+t('#raycast includes parallel faces, edges and corners on all axes', t => {
+  const box = arrToBBox([0, 0, 0, 1, 1, 1]);
+  const tree = new RBush3D().insert(box);
+  for (let axis = 0; axis < 3; axis++) {
+    for (const sign of [-1, 1]) {
+      const direction: [number, number, number] = [0, -0, 0];
+      direction[axis] = sign;
+      for (const u of [-0.01, 0, 0.5, 1, 1.01]) {
+        for (const v of [0, 0.5, 1]) {
+          const origin: [number, number, number] = [0, 0, 0];
+          origin[axis] = sign > 0 ? -1 : 2;
+          origin[(axis + 1) % 3] = u;
+          origin[(axis + 2) % 3] = v;
+          const hit = u >= 0 && u <= 1;
+          const result = tree.raycast(...origin, ...direction);
+          t.equal(result.dist, hit ? 1 : Infinity);
+          t.equal(result.node, hit ? box : undefined);
+          t.equal(tree.raycast(...origin, ...direction, 1).dist, Infinity);
+          origin[axis] = sign > 0 ? 1 : 0;
+          t.equal(tree.raycast(...origin, ...direction).dist, hit ? 0 : Infinity);
+        }
+      }
+    }
+  }
+  t.equal(tree.raycast(0.5, 0.5, 0.5, 0, -0, 0).dist, Infinity);
+  t.equal(tree.raycast(-1, 1, 0, 1, -1, 0).dist, 1);
+  const point = arrToBBox([1, 1, 1, 1, 1, 1]);
+  t.equal(tree.clear().insert(point).raycastInv(1, 1, 2, Infinity, -Infinity, -1).node, point);
+  t.end();
+});

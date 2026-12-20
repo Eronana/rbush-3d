@@ -201,22 +201,34 @@ export const intersects = (a: BBox, b: BBox) =>
   b.maxZ >= a.minZ;
 
 export const boxRayIntersects = (box: BBox, ox: number, oy: number, oz: number, idx: number, idy: number, idz: number) => {
-  const tx0 = (box.minX - ox) * idx;
-  const tx1 = (box.maxX - ox) * idx;
-  const ty0 = (box.minY - oy) * idy;
-  const ty1 = (box.maxY - oy) * idy;
-  const tz0 = (box.minZ - oz) * idz;
-  const tz1 = (box.maxZ - oz) * idz;
+  let tmin = 0, tmax = Infinity;
 
-  const z0 = Math.min(tz0, tz1);
-  const z1 = Math.max(tz0, tz1);
-  const y0 = Math.min(ty0, ty1);
-  const y1 = Math.max(ty0, ty1);
-  const x0 = Math.min(tx0, tx1);
-  const x1 = Math.max(tx0, tx1);
+  if (Math.abs(idx) === Infinity) {
+    if (ox < box.minX || ox > box.maxX) return Infinity;
+  } else {
+    const a = (box.minX - ox) * idx;
+    const b = (box.maxX - ox) * idx;
+    tmin = Math.max(tmin, Math.min(a, b));
+    tmax = Math.min(tmax, Math.max(a, b));
+  }
 
-  const tmin = Math.max(0, x0, y0, z0);
-  const tmax = Math.min(x1, y1, z1);
+  if (Math.abs(idy) === Infinity) {
+    if (oy < box.minY || oy > box.maxY) return Infinity;
+  } else {
+    const a = (box.minY - oy) * idy;
+    const b = (box.maxY - oy) * idy;
+    tmin = Math.max(tmin, Math.min(a, b));
+    tmax = Math.min(tmax, Math.max(a, b));
+  }
+
+  if (Math.abs(idz) === Infinity) {
+    if (oz < box.minZ || oz > box.maxZ) return Infinity;
+  } else {
+    const a = (box.minZ - oz) * idz;
+    const b = (box.maxZ - oz) * idz;
+    tmin = Math.max(tmin, Math.min(a, b));
+    tmax = Math.min(tmax, Math.max(a, b));
+  }
   return tmax >= tmin ? tmin : Infinity;
 };
 
@@ -315,7 +327,7 @@ export class RBush3D {
 
   public raycastInv(ox: number, oy: number, oz: number, idx: number, idy: number, idz: number, maxLen = Infinity): DistNode {
     let node = this.data;
-    if (idx === Infinity && idy === Infinity && idz === Infinity) return allowDistNode(Infinity, undefined);
+    if (Math.abs(idx) === Infinity && Math.abs(idy) === Infinity && Math.abs(idz) === Infinity) return allowDistNode(Infinity, undefined);
     if (boxRayIntersects(node, ox, oy, oz, idx, idy, idz) === Infinity) return allowDistNode(Infinity, undefined);
 
     const heap = [allowDistNode(0, node)];
