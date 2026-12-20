@@ -1,4 +1,5 @@
-import { RBush3D, BBox, intersects, boxRayIntersects } from '.';
+import { RBush3D, BBox, Node } from './index.js';
+import assert from 'node:assert/strict';
 import t from 'tape';
 import { Test } from 'tape';
 
@@ -47,46 +48,61 @@ const data = [
   [70, 95, 85, 70, 95, 85], [75, 75, 75, 75, 75, 75], [85, 85, 85, 85, 85, 85], [95, 95, 95, 95, 95, 95],
 ].map(arrToBBox);
 
+// Cross each candidate entry face and check the two remaining coordinates.
 const bfRaycast = (data: BBox[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number) => {
-  const result = { dist: Infinity, node: undefined as BBox | undefined  };
+  const result = { dist: Infinity, node: undefined as BBox | undefined };
   if (!dx && !dy && !dz) return result;
-  const idx = 1 / dx, idy = 1 / dy, idz = 1 / dz;
+  for (const box of data) {
+    const insideX = ox >= box.minX && ox <= box.maxX;
+    const insideY = oy >= box.minY && oy <= box.maxY;
+    const insideZ = oz >= box.minZ && oz <= box.maxZ;
+    if (insideX && insideY && insideZ) return { dist: 0, node: box };
 
-  for (let i = 0; i < data.length; i++) {
-    const node = data[i];
-    const d = boxRayIntersects(node, ox, oy, oz, idx, idy, idz);
-    if (d < result.dist) {
-      result.dist = d;
-      result.node = node;
-      if (d === 0) return result;
+    const tx = ((dx > 0 ? box.minX : box.maxX) - ox) / dx;
+    const ty = ((dy > 0 ? box.minY : box.maxY) - oy) / dy;
+    const tz = ((dz > 0 ? box.minZ : box.maxZ) - oz) / dz;
+    if (dx && tx >= 0 && tx < result.dist &&
+      oy + tx * dy >= box.minY && oy + tx * dy <= box.maxY &&
+      oz + tx * dz >= box.minZ && oz + tx * dz <= box.maxZ) {
+      result.dist = tx;
+      result.node = box;
+    }
+    if (dy && ty >= 0 && ty < result.dist &&
+      ox + ty * dx >= box.minX && ox + ty * dx <= box.maxX &&
+      oz + ty * dz >= box.minZ && oz + ty * dz <= box.maxZ) {
+      result.dist = ty;
+      result.node = box;
+    }
+    if (dz && tz >= 0 && tz < result.dist &&
+      ox + tz * dx >= box.minX && ox + tz * dx <= box.maxX &&
+      oy + tz * dy >= box.minY && oy + tz * dy <= box.maxY) {
+      result.dist = tz;
+      result.node = box;
     }
   }
   return result;
 };
 
-const bfSearch = (bbox: BBox, data: BBox[]) => {
-  return data.filter(function (node) {
-    return intersects(bbox, node);
-  });
-};
+const overlaps = (a: BBox, b: BBox) => !(a.minX > b.maxX || a.maxX < b.minX ||
+  a.minY > b.maxY || a.maxY < b.minY || a.minZ > b.maxZ || a.maxZ < b.minZ);
 
-const bfCollides = (bbox: BBox, data: BBox[]) => {
-  return data.some(function (node) {
-    return intersects(bbox, node);
-  });
-};
+const bfSearch = (bbox: BBox, data: BBox[]) => data.filter(node => overlaps(bbox, node));
+const bfCollides = (bbox: BBox, data: BBox[]) => data.some(node => overlaps(bbox, node));
+
+let seed = 42;
+const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 
 const randBox = (size: number) => {
-  const x = Math.random() * (2 - size) - 1,
-    y = Math.random() * (2 - size) - 1,
-    z = Math.random() * (2 - size) - 1;
+  const x = random() * (2 - size) - 1,
+    y = random() * (2 - size) - 1,
+    z = random() * (2 - size) - 1;
   return {
     minX: x,
     minY: y,
     minZ: z,
-    maxX: x + size * Math.random(),
-    maxY: y + size * Math.random(),
-    maxZ: z + size * Math.random(),
+    maxX: x + size * random(),
+    maxY: y + size * random(),
+    maxZ: z + size * random(),
   };
 };
 
@@ -122,14 +138,6 @@ t('constructor uses 16 max entries by default', t => {
   t.end();
 });
 
-interface XBBox {
-  minXX: number;
-  minYY: number;
-  minZZ: number;
-  maxXX: number;
-  maxYY: number;
-  maxZZ: number;
-}
 
 t('#load bulk-loads the given data given max node entries and forms a proper search tree', t => {
 
@@ -371,9 +379,6 @@ t('#remove brings the tree to a clear state when removing everything one by one'
   t.end();
 });
 
-interface FBBox extends BBox {
-  foo: string;
-}
 
 t('#remove accepts an equals function', t => {
   const tree = new RBush3D(8).load(data as BBox[]);
@@ -497,7 +502,7 @@ t('#raycast with finite length', t => {
   t.end();
 });
 
-t('#raycast with ramdom bboxes', t => {
+t('#raycast with random bboxes', t => {
   const randomBoxes = randBoxes(2000, 200);
   const randomRays = randBoxes(2000, 2000);
   const tree = new RBush3D(8).load(randomBoxes);
@@ -505,11 +510,9 @@ t('#raycast with ramdom bboxes', t => {
   randomRays.forEach(function (ray) {
     const a = bfRaycast(data, ray.minX, ray.minY, ray.minZ, ray.maxX, ray.maxY, ray.maxZ);
     const b = tree.raycast(ray.minX, ray.minY, ray.minZ, ray.maxX, ray.maxY, ray.maxZ);
-    if (a.dist === 0) {
-      t.equal(b.dist, a.dist);
-    } else {
-      t.deepEqual(b, a);
-    }
+    t.ok(a.dist === b.dist || Math.abs(a.dist - b.dist) <= Number.EPSILON * a.dist && Number.isFinite(a.dist));
+    if (a.dist === 0) t.ok(b.node && overlaps(b.node, arrToBBox([ray.minX, ray.minY, ray.minZ, ray.minX, ray.minY, ray.minZ])));
+    else t.equal(b.node, a.node);
   });
   t.end();
 });
@@ -660,5 +663,54 @@ t('#insert chooses a minimum-margin axis when X and Y tie', t => {
   const [left, right] = tree.data.children;
   t.equal(left.maxX, right.minX);
   t.equal(left.maxY, right.minY);
+  t.end();
+});
+
+const checkNode = (node: Node, capacity: number) => {
+  assert.ok(node.children.length <= capacity);
+  assert.equal(node.leaf, node.height === 1);
+  for (const axis of ['X', 'Y', 'Z'] as const) {
+    const min = `min${axis}` as const, max = `max${axis}` as const;
+    assert.equal(node[min], Math.min(...node.children.map(child => child[min])));
+    assert.equal(node[max], Math.max(...node.children.map(child => child[max])));
+  }
+  if (!node.leaf) {
+    for (const child of node.children) {
+      assert.ok(child.children.length > 0);
+      assert.equal(child.height, node.height - 1);
+      checkNode(child, capacity);
+    }
+  }
+};
+
+t('mixed updates maintain tight bounds, balanced levels and exact query results', t => {
+  for (const capacity of [8, 9, 16, 32]) {
+    const tree = new RBush3D(capacity);
+    const items: BBox[] = [];
+    for (let step = 0; step < 300; step++) {
+      if (step % 100 === 99) {
+        tree.clear();
+        items.length = 0;
+      } else if (step % 10 === 0) {
+        const batch = randBoxes(1 + Math.floor(random() * 100), 0.1);
+        tree.load(batch);
+        items.push(...batch);
+      } else if (step % 3 === 0 && items.length) {
+        const [item] = items.splice(Math.floor(random() * items.length), 1);
+        tree.remove(item);
+      } else {
+        const item = randBox(0.1);
+        tree.insert(item);
+        items.push(item);
+      }
+      checkNode(tree.data, capacity);
+      assert.deepEqual(tree.all().sort(defaultCompare), items.slice().sort(defaultCompare));
+      const query = randBox(0.5);
+      const expected = bfSearch(query, items);
+      assert.deepEqual(tree.search(query).sort(defaultCompare), expected.sort(defaultCompare));
+      assert.equal(tree.collides(query), expected.length > 0);
+    }
+    t.pass(`300 operations at capacity ${capacity}`);
+  }
   t.end();
 });
