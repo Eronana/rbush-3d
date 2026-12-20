@@ -521,8 +521,8 @@ export class RBush3D {
     // split the items into M mostly square tiles
 
     const N3 = Math.ceil(N / M),
-      N2 = N3 * Math.ceil(Math.pow(M, 2 / 3)),
-      N1 = N3 * Math.ceil(Math.pow(M, 1 / 3));
+      N1 = N3 * Math.ceil(Math.pow(M, 2 / 3)),
+      N2 = N3 * Math.ceil(Math.pow(M, 1 / 3));
 
     multiSelect(items, left, right, N1, compareMinX);
 

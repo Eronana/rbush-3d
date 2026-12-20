@@ -513,3 +513,19 @@ t('#raycast with ramdom bboxes', t => {
   });
   t.end();
 });
+
+t('#load partitions a 4x4x4 grid into eight 2x2x2 octants', t => {
+  const points = [];
+  for (let x = 0; x < 4; x++) {
+    for (let y = 0; y < 4; y++) {
+      for (let z = 0; z < 4; z++) points.push(arrToBBox([x, y, z, x, y, z]));
+    }
+  }
+  const tree = new RBush3D(8).load(points);
+  t.equal(tree.data.children.length, 8);
+  for (const child of tree.data.children) {
+    t.same([child.maxX - child.minX, child.maxY - child.minY, child.maxZ - child.minZ], [1, 1, 1]);
+    t.equal(tree.search(child).length, 8);
+  }
+  t.end();
+});
