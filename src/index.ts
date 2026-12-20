@@ -55,6 +55,10 @@ const createNode = (children: BBox[], height = 1) => ({
   maxZ: -Infinity,
 } as Node);
 
+const copyNode = (node: Node): Node => node.leaf
+  ? { ...node, children: node.children.slice() }
+  : { ...node, children: node.children.map(copyNode) };
+
 const isLeaf = (node: Node): node is LeafNode => {
   return node.leaf;
 };
@@ -442,11 +446,12 @@ export class RBush3D {
   }
 
   public toJSON() {
-    return this.data;
+    return copyNode(this.data);
   }
 
   public fromJSON(data: Node) {
-    this.data = data;
+    // JSON converts the empty root's infinite bounds to null.
+    this.data = data.children.length ? copyNode(data) : createNode([]);
     return this;
   }
 

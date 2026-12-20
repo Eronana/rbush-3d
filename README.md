@@ -143,13 +143,15 @@ Returns `true` if there are any items intersecting the given bounding box, other
 const treeData = tree.toJSON();
 
 // import previously exported data
-const tree = rbush3d(16).fromJSON(treeData);
+const restored = new RBush3D(16).fromJSON(treeData);
 ```
 
 Importing and exporting as JSON allows you to use RBush-3D on both the server (using Node.js) and the browser combined,
 e.g. first indexing the data on the server and and then importing the resulting tree data on the client for searching.
 
-Note that the `nodeSize` option passed to the constructor must be the same in both trees for export/import to work properly.
+Both methods copy the tree structure. Items retain their original references unless you serialize and parse the JSON.
+
+Note that the `maxEntries` option passed to the constructor must be the same in both trees for export/import to work properly.
 
 ## Performance
 

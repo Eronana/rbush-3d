@@ -577,3 +577,35 @@ t('#clear and #free release items after bulk loading and raycasting', async t =>
   t.equal(refs.filter(ref => ref.deref()).length, 0);
   t.same(tree.all(), []);
 });
+
+t('exports and imports own their structure but preserve item identity', t => {
+  for (const count of [1, 8, 9, 512]) {
+    const items = someData(count);
+    const original = new RBush3D(8).load(items);
+    const snapshot = original.toJSON();
+    const first = new RBush3D(8).fromJSON(snapshot);
+    const second = new RBush3D(8).load(data).fromJSON(snapshot);
+    original.remove(items[0]).clear();
+    t.equal(first.search(items[0])[0], items[0]);
+    first.remove(items[0]).insert(data[1]);
+    t.equal(second.search(items[0])[0], items[0]);
+    sortedEqual(t, second.all(), items);
+    second.clear();
+    sortedEqual(t, new RBush3D(8).fromJSON(snapshot).all(), items);
+    sortedEqual(t, first.all(), [...items.slice(1), data[1]]);
+  }
+  t.end();
+});
+
+t('serialized empty and populated trees support subsequent updates', t => {
+  for (const items of [[], data]) {
+    const tree = new RBush3D(8).load(items);
+    const restored = new RBush3D(8).fromJSON(JSON.parse(JSON.stringify(tree)));
+    t.same(restored.data, tree.data);
+    const extra = arrToBBox([-5, -5, -5, -1, -1, -1]);
+    restored.insert(extra);
+    t.equal(restored.search(extra)[0], extra);
+    sortedEqual(t, restored.remove(extra).all(), items);
+  }
+  t.end();
+});
