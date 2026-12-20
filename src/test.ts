@@ -627,3 +627,38 @@ t('#raycast prunes distant branches and returns the closest item in either direc
   t.equal(tree.raycast(256.75, 0.5, 0.5, 1, 0, 0).node, items[257]);
   t.end();
 });
+
+t('#insert breaks enlargement ties using only the current best candidates', t => {
+  const items = [[10, 11], [0, 8], [2, 6]].map(([lo, hi]) => arrToBBox([lo, 0, 0, hi, 1, 1]));
+  const children = items.map(item => new RBush3D().insert(item).data);
+  const tree = new RBush3D().fromJSON({
+    ...arrToBBox([0, 0, 0, 11, 1, 1]), children, leaf: false, height: 2,
+  });
+  const item = arrToBBox([3, 0, 0, 4, 1, 1]);
+  tree.insert(item);
+  t.same(tree.data.children.map(child => child.children.length), [1, 1, 2]);
+  t.end();
+});
+
+t('split volume ties are evaluated only among minimum-overlap splits', t => {
+  const items = [
+    [0,4,5], [1,2,4], [1,1,2], [1,0,2], [2,0,4], [2,2,0], [3,2,2],
+    [3,0,0], [4,4,3], [4,4,1], [4,1,1], [5,5,3], [5,2,0],
+  ].map(([x, y, z]) => arrToBBox([x, y, z, x + 1, y + 1, z + 1]));
+  const tree = new RBush3D().load(items);
+  // (overlap, total volume) for splits 5..8: (10,156), (0,162), (20,192), (0,160).
+  t.equal(tree['chooseSplitIndex'](tree.data, 5, 13), 8);
+  t.end();
+});
+
+t('#insert chooses a minimum-margin axis when X and Y tie', t => {
+  const tree = new RBush3D(8);
+  for (let i = 0; i < 9; i++) {
+    const z = i % 2;
+    tree.insert(arrToBBox([i, i, z, i + 1, i + 1, z + 1]));
+  }
+  const [left, right] = tree.data.children;
+  t.equal(left.maxX, right.minX);
+  t.equal(left.maxY, right.minY);
+  t.end();
+});

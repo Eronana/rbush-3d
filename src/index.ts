@@ -527,35 +527,27 @@ export class RBush3D {
   private chooseSubtree(bbox: BBox, node: Node, level: number, path: Node[]) {
     let minVolume: number;
     let minEnlargement: number;
-    let targetNode: NullableNode;
     while (true) {
       path.push(node);
 
       if (isLeaf(node) || path.length - 1 === level) break;
 
       minVolume = minEnlargement = Infinity;
+      let targetNode = node.children[0];
 
       for (let i = 0, len = node.children.length; i < len; i++) {
         const child = node.children[i];
         const volume = bboxVolume(child);
         const enlargement = enlargedVolume(bbox, child) - volume;
 
-        // choose entry with the least volume enlargement
-        if (enlargement < minEnlargement) {
+        if (enlargement < minEnlargement || (enlargement === minEnlargement && volume < minVolume)) {
           minEnlargement = enlargement;
-          minVolume = volume < minVolume ? volume : minVolume;
+          minVolume = volume;
           targetNode = child;
-
-        } else if (enlargement === minEnlargement) {
-          // otherwise choose one with the smallest volume
-          if (volume < minVolume) {
-            minVolume = volume;
-            targetNode = child;
-          }
         }
       }
 
-      node = targetNode || node.children[0];
+      node = targetNode;
     }
 
     return node;
@@ -590,7 +582,7 @@ export class RBush3D {
   private chooseSplitIndex(node: Node, m: number, M: number) {
     let minOverlap = Infinity;
     let minVolume = Infinity;
-    let index: number;
+    let index = m;
     for (let i = m; i <= M - m; i++) {
       const bbox1 = distBBox(node, 0, i);
       const bbox2 = distBBox(node, i, M);
@@ -598,23 +590,14 @@ export class RBush3D {
       const overlap = intersectionVolume(bbox1, bbox2);
       const volume = bboxVolume(bbox1) + bboxVolume(bbox2);
 
-      // choose distribution with minimum overlap
-      if (overlap < minOverlap) {
+      if (overlap < minOverlap || (overlap === minOverlap && volume < minVolume)) {
         minOverlap = overlap;
+        minVolume = volume;
         index = i;
-
-        minVolume = volume < minVolume ? volume : minVolume;
-
-      } else if (overlap === minOverlap) {
-        // otherwise choose distribution with minimum volume
-        if (volume < minVolume) {
-          minVolume = volume;
-          index = i;
-        }
       }
     }
 
-    return index!;
+    return index;
   }
 
   // sorts node children by the best axis for split
@@ -626,9 +609,9 @@ export class RBush3D {
     // if total distributions margin value is minimal for x, sort by minX,
     // if total distributions margin value is minimal for y, sort by minY,
     // otherwise it's already sorted by minZ
-    if (xMargin < yMargin && xMargin < zMargin) {
+    if (xMargin <= yMargin && xMargin < zMargin) {
       (node.children as any[]).sort(compareMinX as any);
-    } else if (yMargin < xMargin && yMargin < zMargin) {
+    } else if (yMargin < zMargin) {
       (node.children as any[]).sort(compareMinY as any);
     }
   }
