@@ -609,3 +609,21 @@ t('serialized empty and populated trees support subsequent updates', t => {
   }
   t.end();
 });
+
+t('#raycast prunes distant branches and returns the closest item in either direction', t => {
+  const items = Array.from({ length: 512 }, (_, i) => arrToBBox([i, 0, 0, i + 0.5, 1, 1]));
+  const tree = new RBush3D(8).load(items);
+  let reads = 0;
+  for (const child of tree.data.children) {
+    const x = child.minX;
+    Object.defineProperty(child, 'minX', { get() { reads++; return x; } });
+  }
+  t.equal(tree.raycast(-1, 0.5, 0.5, 1, 0, 0, 1).dist, Infinity);
+  t.equal(reads, 0, 'a root beyond the length limit skips all children');
+  t.equal(tree.raycast(-1, 0.5, 0.5, 1, 0, 0, 1.01).node, items[0]);
+  t.equal(tree.raycast(513, 0.5, 0.5, -1, 0, 0).node, items[511]);
+  t.equal(tree.raycast(256.25, 0.5, 0.5, -1, 0, 0).dist, 0);
+  t.equal(tree.raycast(256.75, 0.5, 0.5, 1, 0, 0, 0.25).node, undefined);
+  t.equal(tree.raycast(256.75, 0.5, 0.5, 1, 0, 0).node, items[257]);
+  t.end();
+});

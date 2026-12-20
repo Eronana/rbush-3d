@@ -281,7 +281,7 @@ export class RBush3D {
   public raycastInv(ox: number, oy: number, oz: number, idx: number, idy: number, idz: number, maxLen = Infinity): DistNode {
     let node = this.data;
     if (Math.abs(idx) === Infinity && Math.abs(idy) === Infinity && Math.abs(idz) === Infinity) return { dist: Infinity, node: undefined };
-    if (boxRayIntersects(node, ox, oy, oz, idx, idy, idz) === Infinity) return { dist: Infinity, node: undefined };
+    if (boxRayIntersects(node, ox, oy, oz, idx, idy, idz) >= maxLen) return { dist: Infinity, node: undefined };
 
     const heap = [{ dist: 0, node }];
     const swap = (a: number, b: number) => {
@@ -326,9 +326,10 @@ export class RBush3D {
       for (let i = 0, len = node.children.length; i < len; i++) {
         const child = node.children[i];
         const d = boxRayIntersects(child, ox, oy, oz, idx, idy, idz);
+        if (d >= dist) continue;
         if (!isLeafChild(node, child)) {
           push(d, child);
-        } else if (d < dist) {
+        } else {
           if (d === 0) {
             return { dist: d, node: child };
           }
